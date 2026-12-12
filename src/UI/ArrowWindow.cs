@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,6 +18,7 @@ namespace ShortcutArrow
     internal sealed class ArrowWindow
     {
         private const string ImageFiles = "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico;*.webp;*.heic;*.heif;*.jxr;*.wdp";
+        private const string IconSources = "*.exe;*.lnk";
         private const int ErrorCancelled = 1223;
         internal readonly Window Window;
         private readonly BitmapSource defaultArrow;
@@ -59,12 +61,13 @@ namespace ShortcutArrow
                 args.Effects = !busy && args.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
                 args.Handled = true;
             };
-            drop.Drop += (sender, args) =>
+            drop.Drop += async (sender, args) =>
             {
-                string[] files = args.Data.GetData(DataFormats.FileDrop) as string[];
-                if (!busy && files != null && files.Length == 1) LoadImage(files[0]);
-                else if (!busy) Status("OneImage", true);
                 args.Handled = true;
+                if (busy) return;
+                string[] files = args.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length == 1) await LoadSelectionAsync(files[0]);
+                else Status("OneFile", true);
             };
             Window.Activated += (sender, args) => { if (!busy) RefreshState(); };
             Window.Closing += (sender, args) => { if (busy) args.Cancel = true; };
@@ -104,24 +107,37 @@ namespace ShortcutArrow
             element.SetResourceReference(TextBlock.TextProperty, key);
         }
 
-        /// <summary>打开本地化文件选择器，确认后加载图片预览。</summary>
-        private void ChooseImage(object sender, RoutedEventArgs args)
+        /// <summary>打开本地化文件选择器，保留快捷方式自身的路径。</summary>
+        private async void ChooseImage(object sender, RoutedEventArgs args)
         {
             OpenFileDialog dialog = new OpenFileDialog
             {
                 Title = (string)Window.FindResource("FileDialogTitle"),
-                Filter = string.Format((string)Window.FindResource("FileFilter"), ImageFiles),
-                CheckFileExists = true
+                Filter = string.Format((string)Window.FindResource("FileFilter"), ImageFiles + ";" + IconSources),
+                CheckFileExists = true,
+                DereferenceLinks = false
             };
-            if (dialog.ShowDialog(Window) == true) LoadImage(dialog.FileName);
+            if (dialog.ShowDialog(Window) == true) await LoadSelectionAsync(dialog.FileName);
         }
 
-        /// <summary>准备新图片和预览，解码失败时保留上一次有效选择。</summary>
-        private void LoadImage(string path)
+        /// <summary>读取图片或文件的图标，读取失败时保留上一次有效选择。</summary>
+        private async Task LoadSelectionAsync(string path)
         {
+            bool useFileIcon = false;
+            busy = true;
+            SyncButtons();
+            Status("LoadingFile", false);
             try
             {
-                BitmapSource picture = OverlayIcon.LoadImage(path);
+                string extension = Path.GetExtension(path);
+                useFileIcon = string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(extension, ".lnk", StringComparison.OrdinalIgnoreCase);
+                BitmapSource picture = await Task.Run(() => useFileIcon ? ShellVisuals.FileIcon(path) : OverlayIcon.LoadImage(path));
+                if (picture == null)
+                {
+                    Status("FileIconUnreadable", true);
+                    return;
+                }
                 BitmapSource preview = OverlayIcon.Render(picture, 96);
                 selected = picture;
                 Find<Image>("ProposedOverlay").Source = preview;
@@ -129,11 +145,11 @@ namespace ShortcutArrow
                 TextBlock file = Find<TextBlock>("FileLabel");
                 file.Text = Path.GetFileName(path);
                 file.ToolTip = path;
-                Status("ImageReady", false);
+                Status(useFileIcon ? "FileIconReady" : "ImageReady", false);
             }
             catch (ImageTooLargeException) { Status("ImageTooLarge", true); }
-            catch (Exception) { Status("ImageUnreadable", true); }
-            SyncButtons();
+            catch (Exception) { Status(useFileIcon ? "FileIconUnreadable" : "ImageUnreadable", true); }
+            finally { busy = false; SyncButtons(); }
         }
 
         /// <summary>重读系统箭头设置并刷新预览，读取失败时禁用修改操作。</summary>
@@ -252,6 +268,12 @@ namespace ShortcutArrow
         internal const uint FolderIconId = 3;
         internal const uint LinkIconId = 29;
         private const uint ReturnIconHandle = 0x100;
+        private const uint ReturnSystemIconIndex = 0x4000;
+        private const uint ComMultithreaded = 0;
+        private const uint ComApartmentThreaded = 2;
+        private const int ExtraLargeImageList = 2;
+        private const uint TransparentImage = 1;
+        private static readonly Guid ImageListInterface = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
         private const uint AssociationsChanged = 0x08000000;
         private const uint FlushWithoutWaiting = 0x2000;
 
@@ -259,14 +281,50 @@ namespace ShortcutArrow
         internal static BitmapSource StockIcon(uint id)
         {
             StockIconInfo info = new StockIconInfo { Size = (uint)Marshal.SizeOf(typeof(StockIconInfo)) };
-            if (SHGetStockIconInfo(id, ReturnIconHandle, ref info) != 0 || info.Icon == IntPtr.Zero) return null;
+            return SHGetStockIconInfo(id, ReturnIconHandle, ref info) == 0 ? CopyIcon(info.Icon) : null;
+        }
+
+        /// <summary>取 Shell 为文件显示的图标，保留快捷方式指定的图案。</summary>
+        internal static BitmapSource FileIcon(string path)
+        {
+            if (!File.Exists(path)) return null;
+            // 使用线程已有的单元模式，为 Shell 初始化 COM。
+            uint apartment = Thread.CurrentThread.GetApartmentState() == ApartmentState.STA ? ComApartmentThreaded : ComMultithreaded;
+            Marshal.ThrowExceptionForHR(CoInitializeEx(IntPtr.Zero, apartment));
             try
             {
-                BitmapSource image = Imaging.CreateBitmapSourceFromHIcon(info.Icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                FileIconInfo info;
+                IntPtr systemList = SHGetFileInfo(path, 0, out info, (uint)Marshal.SizeOf(typeof(FileIconInfo)), ReturnSystemIconIndex);
+                if (systemList == IntPtr.Zero) return null;
+
+                // 直接读取基础图标，不附加快捷方式箭头等 Shell 标记。
+                Guid interfaceId = ImageListInterface;
+                IntPtr largeList;
+                if (SHGetImageList(ExtraLargeImageList, ref interfaceId, out largeList) == 0 && largeList != IntPtr.Zero)
+                {
+                    try
+                    {
+                        IntPtr icon = ImageList_GetIcon(largeList, info.IconIndex, TransparentImage);
+                        if (icon != IntPtr.Zero) return CopyIcon(icon);
+                    }
+                    finally { Marshal.Release(largeList); }
+                }
+                return CopyIcon(ImageList_GetIcon(systemList, info.IconIndex, TransparentImage));
+            }
+            finally { CoUninitialize(); }
+        }
+
+        /// <summary>复制图标像素并释放原生句柄。</summary>
+        private static BitmapSource CopyIcon(IntPtr icon)
+        {
+            if (icon == IntPtr.Zero) return null;
+            try
+            {
+                BitmapSource image = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                 image.Freeze();
                 return image;
             }
-            finally { DestroyIcon(info.Icon); }
+            finally { DestroyIcon(icon); }
         }
 
         /// <summary>通知 Windows Shell 刷新图标缓存，无需阻塞界面等待。</summary>
@@ -284,6 +342,31 @@ namespace ShortcutArrow
             internal int IconIndex;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] internal string Path;
         }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct FileIconInfo
+        {
+            internal IntPtr Icon;
+            internal int IconIndex;
+            internal uint Attributes;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] internal string DisplayName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] internal string TypeName;
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int CoInitializeEx(IntPtr reserved, uint apartment);
+
+        [DllImport("ole32.dll")]
+        private static extern void CoUninitialize();
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SHGetFileInfo(string path, uint attributes, out FileIconInfo info, uint size, uint flags);
+
+        [DllImport("shell32.dll")]
+        private static extern int SHGetImageList(int size, ref Guid interfaceId, out IntPtr imageList);
+
+        [DllImport("comctl32.dll", ExactSpelling = true)]
+        private static extern IntPtr ImageList_GetIcon(IntPtr imageList, int index, uint flags);
 
         /// <summary>向 Windows Shell 请求指定的系统图标。</summary>
         [DllImport("shell32.dll")]

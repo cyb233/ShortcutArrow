@@ -11,8 +11,8 @@
   <sys:String x:Key="SelectedPreviewName">Shortcut icon preview with the selected image</sys:String>
   <sys:String x:Key="PreviewEmpty">Choose an image to preview</sys:String>
   <sys:String x:Key="PreviewNote">Keeps proportions and transparency</sys:String>
-  <sys:String x:Key="DropImage">Drop an image here</sys:String>
-  <sys:String x:Key="ImageFormats">PNG, JPG, BMP, GIF, TIFF, ICO, and more</sys:String>
+  <sys:String x:Key="DropImage">Drop an image, app, or shortcut here</sys:String>
+  <sys:String x:Key="ImageFormats">Common image formats, EXE, LNK</sys:String>
   <sys:String x:Key="ChooseImage">Choose image…</sys:String>
   <sys:String x:Key="HideArrow">Hide arrow</sys:String>
   <sys:String x:Key="HideTip">Use a transparent overlay to hide the arrow</sys:String>
@@ -22,10 +22,13 @@
   <sys:String x:Key="RestartExplorerTip">Reload the desktop and taskbar. Open folder windows may close.</sys:String>
   <sys:String x:Key="ApplyImage">Apply image</sys:String>
   <sys:String x:Key="AdminNotice">Applying changes requires administrator access and affects all users on this PC.</sys:String>
-  <sys:String x:Key="FileDialogTitle">Choose an image for the shortcut arrow</sys:String>
-  <sys:String x:Key="FileFilter">Images|{0}|All files|*.*</sys:String>
-  <sys:String x:Key="OneImage">Drop one image at a time.</sys:String>
+  <sys:String x:Key="FileDialogTitle">Choose an image or icon source for the shortcut arrow</sys:String>
+  <sys:String x:Key="FileFilter">Images, apps, and shortcuts|{0}|All files|*.*</sys:String>
+  <sys:String x:Key="OneFile">Drop one file at a time.</sys:String>
+  <sys:String x:Key="LoadingFile">Reading file…</sys:String>
   <sys:String x:Key="ImageReady">Image ready. Applying changes requires administrator access.</sys:String>
+  <sys:String x:Key="FileIconReady">Icon ready. Applying changes requires administrator access.</sys:String>
+  <sys:String x:Key="FileIconUnreadable">Could not read the icon for this app or shortcut.</sys:String>
   <sys:String x:Key="ImageTooLarge">Images must be 100 megapixels or smaller.</sys:String>
   <sys:String x:Key="ImageUnreadable">Could not open this image. Check the file or save it as a PNG and try again.</sys:String>
   <sys:String x:Key="StateUnavailable">Settings unavailable</sys:String>
