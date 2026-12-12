@@ -19,6 +19,8 @@ namespace ShortcutArrow
     {
         private const string ShellKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
         private const string OverlayValue = "29"; // Shell 的快捷方式叠加图标编号。
+        private const string ShortcutKey = @"SOFTWARE\Classes\lnkfile";
+        private const string ShortcutValue = "IsShortcut";
         private const string HiddenName = "hidden-v1.ico";
         private const int MaxValueBytes = 1024 * 1024;
         private readonly RegistryKey root;
@@ -48,8 +50,22 @@ namespace ShortcutArrow
                 return ForMachine(machine).ReadState(out iconPath);
         }
 
+        /// <summary>从当前用户与系统合并后的文件类型设置检查快捷方式标记。</summary>
+        internal static bool HasEffectiveShortcutMarker()
+        {
+            using (RegistryKey classes = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, RegistryView.Registry64))
+            using (RegistryKey shortcut = classes.OpenSubKey("lnkfile"))
+                return HasShortcutMarker(shortcut);
+        }
+
+        /// <summary>只检查值是否存在，空字符串也是有效的快捷方式标记。</summary>
+        private static bool HasShortcutMarker(RegistryKey shortcut)
+        {
+            return shortcut != null && shortcut.GetValueNames().Contains(ShortcutValue, StringComparer.OrdinalIgnoreCase);
+        }
+
         /// <summary>用跨进程互斥锁串行执行本工具发起的系统设置修改。</summary>
-        internal static Result ChangeMachine(Mode mode, byte[] icon)
+        internal static Result ChangeMachine(Mode mode, byte[] icon, bool rebuildShortcut = false)
         {
             using (Mutex mutex = new Mutex(false, @"Global\ShortcutArrowTool-7891FB86-4AEE-4A04-83CB-93D92013F868"))
             {
@@ -58,7 +74,7 @@ namespace ShortcutArrow
                 try
                 {
                     using (RegistryKey machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-                        return ForMachine(machine).Change(mode, icon);
+                        return ForMachine(machine).Change(mode, icon, rebuildShortcut);
                 }
                 finally { mutex.ReleaseMutex(); }
             }
@@ -77,10 +93,23 @@ namespace ShortcutArrow
         }
 
         /// <summary>先保存有效图标再更新覆盖值，或删除该值以恢复 Windows 默认箭头。</summary>
-        internal Result Change(Mode mode, byte[] icon)
+        internal Result Change(Mode mode, byte[] icon, bool rebuildShortcut = false)
         {
+            if (rebuildShortcut && mode != Mode.Restore) return Result.SystemError;
             if (mode == Mode.Restore)
             {
+                if (rebuildShortcut)
+                {
+                    using (RegistryKey shortcut = root.CreateSubKey(ShortcutKey))
+                    {
+                        // 用户确认后仍重新检查，保留等待管理员授权期间补回的值。
+                        if (!HasShortcutMarker(shortcut))
+                        {
+                            shortcut.SetValue(ShortcutValue, string.Empty, RegistryValueKind.String);
+                            shortcut.Flush();
+                        }
+                    }
+                }
                 using (RegistryKey shell = root.OpenSubKey(shellPath, true))
                 {
                     if (shell == null) return Result.Success;

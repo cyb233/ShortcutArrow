@@ -18,6 +18,8 @@
   <sys:String x:Key="HideTip">使用透明图标隐藏箭头</sys:String>
   <sys:String x:Key="RestoreArrow">恢复 Windows 默认</sys:String>
   <sys:String x:Key="RestoreTip">清除箭头覆盖设置，显示 Windows 内置的小箭头</sys:String>
+  <sys:String x:Key="RebuildShortcutPrompt" xml:space="preserve">检测到快捷方式标记 IsShortcut 缺失，可能导致默认箭头无法显示。是否同时重建？&#10;&#10;选择“是”会补回该标记并清除箭头覆盖设置。&#10;选择“否”仅清除箭头覆盖设置。&#10;选择“取消”放弃本次恢复。</sys:String>
+  <sys:String x:Key="RestoreCancelled">已取消恢复。</sys:String>
   <sys:String x:Key="RestartExplorer">重启资源管理器</sys:String>
   <sys:String x:Key="RestartExplorerTip">重新加载桌面和任务栏，已打开的文件夹窗口可能关闭</sys:String>
   <sys:String x:Key="ApplyImage">应用图片</sys:String>
@@ -35,6 +37,7 @@
   <sys:String x:Key="StateAccess">请检查系统设置的读取权限。</sys:String>
   <sys:String x:Key="ExampleShortcut">示例快捷方式</sys:String>
   <sys:String x:Key="StateDefault">Windows 默认</sys:String>
+  <sys:String x:Key="StateShortcutMissing">快捷方式标记缺失</sys:String>
   <sys:String x:Key="StateExternal">已有自定义设置</sys:String>
   <sys:String x:Key="ExternalPreview">外部设置预览不可用</sys:String>
   <sys:String x:Key="StateCustom">已更换箭头</sys:String>

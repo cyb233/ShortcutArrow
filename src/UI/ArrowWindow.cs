@@ -26,6 +26,7 @@ namespace ShortcutArrow
         private BitmapSource selected;
         private OverlayState? currentState;
         private string currentPath;
+        private bool shortcutMissing;
         private bool busy;
 
         /// <summary>加载窗口和用户语言，绑定交互事件并显示当前箭头设置。</summary>
@@ -158,6 +159,7 @@ namespace ShortcutArrow
             try
             {
                 currentState = ShellSettings.ReadMachineState(out currentPath);
+                shortcutMissing = !ShellSettings.HasEffectiveShortcutMarker();
             }
             catch (Exception)
             {
@@ -177,8 +179,8 @@ namespace ShortcutArrow
             switch (currentState)
             {
                 case OverlayState.Default:
-                    SetText(label, "StateDefault");
-                    overlay.Source = defaultArrow;
+                    SetText(label, shortcutMissing ? "StateShortcutMissing" : "StateDefault");
+                    if (!shortcutMissing) overlay.Source = defaultArrow;
                     break;
                 case OverlayState.External:
                     SetText(label, "StateExternal");
@@ -203,7 +205,7 @@ namespace ShortcutArrow
             Find<Button>("Choose").IsEnabled = !busy;
             Find<Button>("Apply").IsEnabled = canChange && selected != null;
             Find<Button>("Hide").IsEnabled = canChange && (currentState != OverlayState.Hidden || !File.Exists(currentPath));
-            Find<Button>("Restore").IsEnabled = canChange && currentState != OverlayState.Default;
+            Find<Button>("Restore").IsEnabled = canChange && (currentState != OverlayState.Default || shortcutMissing);
             Find<Button>("RestartExplorer").IsEnabled = !busy;
         }
 
@@ -215,8 +217,22 @@ namespace ShortcutArrow
             Status("Applying", false);
             try
             {
+                bool rebuildShortcut = false;
+                if (mode == Mode.Restore && !ShellSettings.HasEffectiveShortcutMarker())
+                {
+                    MessageBoxResult choice = MessageBox.Show(Window,
+                        (string)Window.FindResource("RebuildShortcutPrompt"),
+                        (string)Window.FindResource("RestoreArrow"),
+                        MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+                    if (choice == MessageBoxResult.Cancel)
+                    {
+                        Status("RestoreCancelled", false);
+                        return;
+                    }
+                    rebuildShortcut = choice == MessageBoxResult.Yes;
+                }
                 byte[] data = mode == Mode.Restore ? null : OverlayIcon.Encode(mode == Mode.Custom ? selected : null);
-                Result result = await Task.Run(() => Elevation.Request(mode, data));
+                Result result = await Task.Run(() => Elevation.Request(mode, data, rebuildShortcut));
                 switch (result)
                 {
                     case Result.Success:

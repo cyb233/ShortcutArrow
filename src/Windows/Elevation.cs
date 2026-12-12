@@ -20,14 +20,16 @@ namespace ShortcutArrow
         {
             Mode mode;
             Guid nonce;
-            if (arguments.Length != 3 || arguments[0] != "--change" || !Enum.TryParse(arguments[1], out mode) ||
+            if ((arguments.Length != 3 && arguments.Length != 4) || arguments[0] != "--change" || !Enum.TryParse(arguments[1], out mode) ||
                 !Enum.IsDefined(typeof(Mode), mode) || !Guid.TryParseExact(arguments[2], "N", out nonce)) return Result.SystemError;
+            bool rebuildShortcut = arguments.Length == 4;
+            if (rebuildShortcut && (mode != Mode.Restore || arguments[3] != "--rebuild-shortcut")) return Result.SystemError;
             using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
                 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) return Result.Denied;
             try
             {
                 byte[] icon = mode == Mode.Restore ? null : ReceiveIcon(nonce);
-                return ShellSettings.ChangeMachine(mode, icon);
+                return ShellSettings.ChangeMachine(mode, icon, rebuildShortcut);
             }
             catch (UnauthorizedAccessException) { return Result.Denied; }
             catch (SecurityException) { return Result.Denied; }
@@ -36,14 +38,15 @@ namespace ShortcutArrow
         }
 
         /// <summary>通过 UAC 启动同一个程序，等待管理员进程返回结果。</summary>
-        internal static Result Request(Mode mode, byte[] icon)
+        internal static Result Request(Mode mode, byte[] icon, bool rebuildShortcut = false)
         {
+            if (rebuildShortcut && mode != Mode.Restore) return Result.SystemError;
             Guid nonce = Guid.NewGuid();
             using (NamedPipeServerStream server = icon == null ? null : OpenPipe(nonce))
             using (Process process = Process.Start(new ProcessStartInfo
             {
                 FileName = Assembly.GetExecutingAssembly().Location,
-                Arguments = "--change " + mode + " " + nonce.ToString("N"),
+                Arguments = "--change " + mode + " " + nonce.ToString("N") + (rebuildShortcut ? " --rebuild-shortcut" : string.Empty),
                 UseShellExecute = true,
                 Verb = "runas"
             }))

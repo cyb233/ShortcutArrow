@@ -18,6 +18,8 @@
   <sys:String x:Key="HideTip">Use a transparent overlay to hide the arrow</sys:String>
   <sys:String x:Key="RestoreArrow">Restore Windows default</sys:String>
   <sys:String x:Key="RestoreTip">Clear the arrow override to show the built-in Windows arrow</sys:String>
+  <sys:String x:Key="RebuildShortcutPrompt" xml:space="preserve">The IsShortcut marker is missing, which may prevent the default arrow from appearing. Rebuild it while restoring?&#10;&#10;Choose Yes to recreate the marker and clear the arrow override.&#10;Choose No to only clear the arrow override.&#10;Choose Cancel to stop restoring.</sys:String>
+  <sys:String x:Key="RestoreCancelled">Restore canceled.</sys:String>
   <sys:String x:Key="RestartExplorer">Restart Explorer</sys:String>
   <sys:String x:Key="RestartExplorerTip">Reload the desktop and taskbar. Open folder windows may close.</sys:String>
   <sys:String x:Key="ApplyImage">Apply image</sys:String>
@@ -35,6 +37,7 @@
   <sys:String x:Key="StateAccess">Check access to the system settings.</sys:String>
   <sys:String x:Key="ExampleShortcut">Example shortcut</sys:String>
   <sys:String x:Key="StateDefault">Windows default</sys:String>
+  <sys:String x:Key="StateShortcutMissing">Shortcut marker missing</sys:String>
   <sys:String x:Key="StateExternal">Already customized</sys:String>
   <sys:String x:Key="ExternalPreview">Preview unavailable for an external setting</sys:String>
   <sys:String x:Key="StateCustom">Custom arrow</sys:String>
