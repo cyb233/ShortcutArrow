@@ -4,8 +4,8 @@ using System.Windows;
 
 [assembly: AssemblyTitle("Shortcut Arrow")]
 [assembly: AssemblyDescription("Customize the arrow on Windows shortcut icons")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace ShortcutArrow
 {
